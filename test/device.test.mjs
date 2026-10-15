@@ -234,7 +234,12 @@ test('both preview modes pick through CDP and disconnect releases the device own
         body: JSON.stringify({ token: snapshot.inspectToken, mode: 'select', x: 15, y: 15 }),
       })
       assert.equal(response.status, 200, mode)
-      assert.deepEqual(selected, mode === 'screen' ? [8] : [8, 8])
+      // The CDP event and the HTTP response travel on different sockets, so
+      // the selection can land just after the response does.
+      const expected = mode === 'screen' ? [8] : [8, 8]
+      for (const deadline = Date.now() + 2000; selected.length < expected.length && Date.now() < deadline; )
+        await new Promise(resolve => setTimeout(resolve, 10))
+      assert.deepEqual(selected, expected)
     }
     await cdp.send('Overlay.setInspectMode', { mode: 'searchForNode' })
     const token = relay.transport.inspection.token
