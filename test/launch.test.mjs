@@ -2,12 +2,14 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { chromeArgs, portNumber, waitFor } from '../src/launch.mjs'
 import { createServer } from 'node:http'
+import path from 'node:path'
 
 test('Chrome uses an isolated app build profile and local CDP endpoint', () => {
   const args = chromeArgs({ appRoot: '/apps/demo', url: 'http://127.0.0.1:5181/', debugPort: 9230 })
   assert.ok(args.includes('--remote-debugging-port=9230'))
   assert.ok(args.includes('--remote-debugging-address=127.0.0.1'))
-  assert.ok(args.includes('--user-data-dir=/apps/demo/.gea/build/web/chrome-debug-profile'))
+  // The profile is a path on this host, in its own separators.
+  assert.ok(args.includes(`--user-data-dir=${path.join('/apps/demo', '.gea', 'build', 'web', 'chrome-debug-profile')}`))
   assert.ok(args.includes('--auto-open-devtools-for-tabs'))
 })
 
