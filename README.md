@@ -7,32 +7,39 @@ edit styles while the app runs, and debug compiled ESP32-S3 code through USB JTA
 
 ## Install
 
+Requires Node.js 22 or later and Chrome/Chromium. The commands below require a
+Gea CLI `0.1.98` or later, plus compiler and target runtimes with debugger
+support. `@geastack/cli` lists this package as an optional dependency, so
+installing the CLI installs it too. Install it yourself only when optional
+dependencies were skipped (`npm install --omit=optional`, or an install where
+the optional package failed; the CLI then reports `Debugger package not found`)
+or when you use the library exports below directly:
+
 ```sh
 npm install --save-dev @geastack/debugger
 ```
 
-Requires Node.js 22 or later and Chrome/Chromium. The commands below require a
-Gea CLI `0.1.98` or later, plus compiler and target runtimes with debugger
-support. The CLI installs this adapter package automatically. Native features
-require matching runtime/toolchain instrumentation; this package does not ship
-board firmware or compiler changes.
+Native features require matching runtime/toolchain instrumentation; this
+package does not ship board firmware or compiler changes.
 Native release binaries must be rebuilt with debug instrumentation.
 
 ## Run from your app directory
 
 ### Same app on AMOLED 2.06 and native macOS
 
-Run both commands from the same Gea app folder, for example `bouncing-balls-jsx`
-or `tic-tac-toe`. No `--app` or `--project` arguments are needed.
-Register the connected Waveshare ESP32-S3 Touch AMOLED 2.06 with `gea setup`,
+Run both commands from the same Gea app folder, for example
+`apps/bouncing-balls-jsx` or `apps/tic-tac-toe` in a checkout of
+[geastack/examples](https://github.com/geastack/examples). No `--app` or
+`--project` arguments are needed.
+Register the connected Waveshare ESP32-S3 Touch AMOLED 2.06 with `npx gea setup`,
 choosing `amoled` as its board alias.
 
 ```sh
 # Build, flash and run this app on the AMOLED board with DevTools.
-gea run --debug --board amoled --debug-fps 10
+npx gea run --debug --board amoled --debug-fps 10
 
 # Stop the board debugger with Ctrl-C, then compile and run the same app on Mac.
-gea run --debug --target macos
+npx gea run --debug --target macos
 ```
 
 The board command opens Chrome DevTools and a preview with **Device display**
@@ -56,10 +63,10 @@ CDP port 9222 by default. To reconnect to the board or debug in the browser:
 
 ```sh
 # Reconnect to matching debug firmware without flashing.
-gea run --debug --attach --board amoled --debug-fps 10
+npx gea run --debug --attach --board amoled --debug-fps 10
 
 # Run this app with browser DOM/CSS and Vite HMR.
-gea run --debug --target web
+npx gea run --debug --target web
 ```
 
 `--attach` requires the running firmware to contain debug instrumentation; it
@@ -161,7 +168,7 @@ inspector uses JavaScriptCore. Selectors support tags, classes, IDs, `body` and 
 
 ## Source debugging
 
-On macOS, `gea run --debug --target macos` enables source debugging automatically.
+On macOS, `npx gea run --debug --target macos` enables source debugging automatically.
 Open a TS/TSX file in Sources, set a line or inline breakpoint, and trigger its
 action in the Mac window. DevTools pauses the compiled app and supports
 Pause/Resume and Step Over/Into/Out. LLDB uses software breakpoints, without the
