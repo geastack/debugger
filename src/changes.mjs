@@ -39,6 +39,10 @@ const attributeMap = (flat = []) => {
 
 // Locate a node by a unique id attribute, else by its child-index path from
 // the document. Lifetime node IDs are never persisted.
+function treeHasNode(node, nodeId) {
+  return node.nodeId === nodeId || (node.children || []).some((child) => treeHasNode(child, nodeId))
+}
+
 function locate(tree, nodeId) {
   const parents = new Map()
   const nodes = new Map()
@@ -198,6 +202,9 @@ export class Changes {
       } else {
         const node = params.nodeId
         const tree = await this.tree()
+        // An edit to a node no longer in the tree records nothing; the backend
+        // refuses it with its own stale-reference error.
+        if (!treeHasNode(tree, node)) return forward()
         const target = await this.nodeTarget(tree, node)
         if (method === 'DOM.setNodeValue') ops.push({ type: 'text', node, target })
         else {
