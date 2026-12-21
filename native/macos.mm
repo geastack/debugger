@@ -655,11 +655,19 @@ const console = Object.fromEntries(['log','info','warn','error','debug'].map(t=>
     return snapshot;
 }
 - (int)slot:(NSNumber *)id {
-    [self snapshot];
+    // Ids are lifetime identities, so the last snapshot's slot is still the
+    // node's while that slot is live and carries the same id. Re-taking the
+    // snapshot here instead (attributes and computed style of every node)
+    // made reading the tree quadratic: a full getDocument held the app's main
+    // thread for minutes.
+    auto &state = treeState();
     NSNumber *slot = self.slots[id];
-    // Detached nodes created from the console remain mutable until attached.
+    if (slot && !(slot.intValue < state.nodeCount && state.nodeActive[slot.intValue] &&
+                  [nodeId(slot.intValue) isEqual:id]))
+        slot = nil;
+    // A node the snapshot has not seen yet, or one created from the console
+    // and still detached, is found by its id.
     if (!slot) {
-        auto &state = treeState();
         for (int i = 0; i < state.nodeCount; ++i)
             if (state.nodeActive[i] && [nodeId(i) isEqual:id]) {
                 slot = @(i);
@@ -1590,18 +1598,64 @@ const console = Object.fromEntries(['log','info','warn','error','debug'].map(t=>
 - (void)publishChanges {
     NSDictionary *current = [self snapshot];
     if (self.domEnabled && self.previous.count) {
-        BOOL structural = ![[NSSet setWithArray:current.allKeys]
-            isEqual:[NSSet setWithArray:self.previous.allKeys]];
-        for (NSNumber *id in current)
-            if (![current[id][@"children"] isEqual:self.previous[id][@"children"]] ||
-                ![current[id][@"tag"] isEqual:self.previous[id][@"tag"]] ||
-                ([current[id][@"text"] length] == 0) != ([self.previous[id][@"text"] length] == 0))
-                structural = YES;
-        if (structural) {
-            [self.knownNodes removeAllObjects];
-            [self.publishedChildren removeAllObjects];
-            [self emit:@"DOM.documentUpdated" params:@{}];
-        } else
+        // A structural change is reported per parent, as DevTools expects it:
+        // removed and inserted children of every parent whose children it has,
+        // a new count for one it has only seen collapsed. Resetting the whole
+        // document instead collapses the Elements tree on every panel swap.
+        auto domChildren = ^NSArray *(NSNumber *id, NSDictionary *entry) {
+            NSMutableArray *list = [NSMutableArray array];
+            if ([entry[@"text"] length])
+                [list addObject:@(id.intValue + 1)];
+            [list addObjectsFromArray:entry[@"children"]];
+            return list;
+        };
+        for (NSNumber *id in current) {
+            NSDictionary *next = current[id], *old = self.previous[id];
+            if (!old || ![self.knownNodes containsObject:id])
+                continue;
+            NSArray *before = domChildren(id, old), *after = domChildren(id, next);
+            if ([before isEqual:after])
+                continue;
+            if (![self.publishedChildren containsObject:id]) {
+                [self emit:@"DOM.childNodeCountUpdated"
+                    params:@{@"nodeId" : id, @"childNodeCount" : @(after.count)}];
+                continue;
+            }
+            // A child keeps its DevTools node only if it is the same element
+            // (same id and tag) and the kept children keep their order.
+            NSMutableSet *kept = [NSMutableSet set];
+            for (NSNumber *child in after)
+                if ([before containsObject:child] &&
+                    (child.intValue & 1 || [current[child][@"tag"] isEqual:self.previous[child][@"tag"]]))
+                    [kept addObject:child];
+            NSMutableArray *keptBefore = [NSMutableArray array], *keptAfter = [NSMutableArray array];
+            for (NSNumber *child in before)
+                if ([kept containsObject:child])
+                    [keptBefore addObject:child];
+            for (NSNumber *child in after)
+                if ([kept containsObject:child])
+                    [keptAfter addObject:child];
+            if (![keptBefore isEqual:keptAfter])
+                [kept removeAllObjects];
+            for (NSNumber *child in before)
+                if (![kept containsObject:child]) {
+                    [self emit:@"DOM.childNodeRemoved" params:@{@"parentNodeId" : id, @"nodeId" : child}];
+                    [self.knownNodes removeObject:child];
+                    [self.publishedChildren removeObject:child];
+                }
+            NSNumber *previousSibling = @0;
+            for (NSNumber *child in after) {
+                if (![kept containsObject:child])
+                    [self emit:@"DOM.childNodeInserted"
+                        params:@{
+                            @"parentNodeId" : id,
+                            @"previousNodeId" : previousSibling,
+                            @"node" : [self node:child depth:0]
+                        }];
+                previousSibling = child;
+            }
+        }
+        {
             for (NSNumber *id in current) {
                 if (![self.knownNodes containsObject:id])
                     continue;
@@ -1625,6 +1679,7 @@ const console = Object.fromEntries(['log','info','warn','error','debug'].map(t=>
                 if (self.cssEnabled && ![next[@"computed"] isEqual:old[@"computed"]])
                     [self emit:@"DOM.inlineStyleInvalidated" params:@{@"nodeIds" : @[ id ]}];
             }
+        }
     }
     self.previous = [current mutableCopy];
     for (NSNumber *id in debugStyles.allKeys)

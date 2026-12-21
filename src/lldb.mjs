@@ -156,11 +156,12 @@ export class MacSourceDebugger {
     })
   }
   async start({ executable, pid }) {
-    // Loading native symbols can take longer than an ordinary debugger command.
+    // Loading native symbols can take longer than an ordinary debugger command:
+    // an unoptimized app's symbols took over a minute on a loaded machine.
     const { lines } = await this.transport.request(
       'attach',
       { executable, pid, file: this.info.file },
-      60000,
+      180000,
     )
     this.lines = new Set(
       lines
