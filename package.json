@@ -11,6 +11,7 @@
     "./native/macos.mm": "./native/macos.mm"
   },
   "scripts": {
+    "ci:test": "npm run check && node scripts/check-unit.mjs",
     "test": "node --test --test-concurrency=1 test/*.test.mjs",
     "check": "node --check src/launch.mjs && node --check src/cdp.mjs && node --check src/native.mjs && node --check src/lldb.mjs && node --check src/device.mjs && node --check src/css.mjs && node --check src/changes.mjs && node --check src/compat.mjs && node --check src/frontend.mjs && node --check src/html.mjs && node --check frontend/build.mjs && node --check frontend/patches.mjs && node --check frontend/gea-panels.mjs && node --check frontend/hosted-zoom.mjs && node --check src/gdb.mjs && node --check src/device-preview.mjs && node --check src/preview-fonts.mjs && node --check src/transport.mjs",
     "build:frontend": "node frontend/build.mjs",
